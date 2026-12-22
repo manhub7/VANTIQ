@@ -1,0 +1,27 @@
+
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Forge local configuration
+/.forge/
+
+# Private AI agent workspace
+.antigravity/

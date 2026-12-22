@@ -1,0 +1,16 @@
+{
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "typecheck:ui": "npm --prefix static/main-custom-ui exec -- tsc --noEmit",
+    "build:ui": "npm --prefix static/main-custom-ui run build",
+    "lint": "forge lint",
+    "test": "node --import ./tests/resolve-ts-hook.mjs --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@forge/api": "^8.0.0",
+    "@forge/resolver": "^2.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}
