@@ -5,6 +5,11 @@ import type {
   Finding,
   ResolverResponse,
 } from '../../../../shared/contracts';
+import {
+  deriveDeliveryChartData,
+  type AssignmentChartData,
+  type CompletionChartData,
+} from './chart-data';
 import './styles.css';
 
 const SEVERITY_ORDER: Record<Finding['severity'], number> = {
@@ -28,6 +33,121 @@ function formatDate(iso: string | null): string | null {
     month: 'short',
     day: 'numeric',
   });
+}
+
+function formatCount(value: unknown): string {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? String(value)
+    : '—';
+}
+
+function SprintCompletionChart({ data }: { data: CompletionChartData }) {
+  if (data.kind !== 'ready') {
+    return (
+      <p className="vq-chart-empty" role="status">
+        {data.kind === 'empty'
+          ? 'No sprint issues to chart yet.'
+          : 'Completion chart data is unavailable or inconsistent.'}
+      </p>
+    );
+  }
+
+  return (
+    <div className="vq-chart-content">
+      <div className="vq-donut-wrap">
+        <svg
+          className="vq-donut-svg"
+          viewBox="0 0 100 100"
+          role="img"
+          aria-label={`Sprint completion: ${data.completed} done, ${data.remaining} remaining, ${data.percentage}% complete.`}
+        >
+          <circle className="vq-donut-track" cx="50" cy="50" r="40" pathLength="100" />
+          <circle
+            className="vq-donut-complete"
+            cx="50"
+            cy="50"
+            r="40"
+            pathLength="100"
+            strokeDasharray={`${data.completedShare} 100`}
+            transform="rotate(-90 50 50)"
+          />
+        </svg>
+        <div className="vq-donut-center" aria-hidden="true">
+          <strong>{data.percentage}%</strong>
+          <span>complete</span>
+        </div>
+      </div>
+      <ul className="vq-chart-legend" aria-label="Completion issue counts">
+        <li>
+          <span className="vq-chart-key vq-chart-key-done" aria-hidden="true" />
+          <span>Done</span>
+          <strong>{data.completed}</strong>
+        </li>
+        <li>
+          <span className="vq-chart-key vq-chart-key-remaining" aria-hidden="true" />
+          <span>Remaining</span>
+          <strong>{data.remaining}</strong>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function IssueAssignmentChart({ data }: { data: AssignmentChartData }) {
+  if (data.kind !== 'ready') {
+    return (
+      <p className="vq-chart-empty" role="status">
+        {data.kind === 'empty'
+          ? 'No incomplete issues to chart.'
+          : 'Assignment chart data is unavailable or inconsistent.'}
+      </p>
+    );
+  }
+
+  const rows = [
+    {
+      label: 'Assigned',
+      count: data.assigned,
+      share: data.assignedShare,
+      className: 'vq-assignment-fill-assigned',
+    },
+    {
+      label: 'Unassigned',
+      count: data.unassigned,
+      share: data.unassignedShare,
+      className: 'vq-assignment-fill-unassigned',
+    },
+  ];
+
+  return (
+    <div className="vq-assignment-chart">
+      {rows.map((row) => (
+        <div className="vq-assignment-row" key={row.label}>
+          <div className="vq-assignment-label">
+            <span>{row.label}</span>
+            <strong>{row.count}</strong>
+          </div>
+          <div
+            className="vq-assignment-track"
+            role="progressbar"
+            aria-label={`${row.label} incomplete issues`}
+            aria-valuemin={0}
+            aria-valuemax={data.total}
+            aria-valuenow={row.count}
+          >
+            <span
+              className={`vq-assignment-fill ${row.className}`}
+              style={{ width: `${row.share}%` }}
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+      ))}
+      <p className="vq-chart-caption">
+        Incomplete issues only, matching the Unassigned Incomplete metric.
+      </p>
+    </div>
+  );
 }
 
 function App() {
@@ -117,6 +237,7 @@ function App() {
   const delivery = data.delivery;
   const classification = delivery?.classification ?? 'UNKNOWN';
   const metrics = delivery?.metrics ?? null;
+  const chartData = deriveDeliveryChartData(metrics);
   const sprint = delivery?.sprint ?? null;
   const sortedFindings = [...(delivery?.findings ?? [])].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
@@ -231,32 +352,52 @@ function App() {
             <div className="vq-metric-box">
               <p className="vq-metric-label">Completion</p>
               <p className="vq-metric-value">
-                {metrics.completionRate !== null
+                {typeof metrics.completionRate === 'number' &&
+                Number.isInteger(metrics.completionRate) &&
+                metrics.completionRate >= 0 &&
+                metrics.completionRate <= 100
                   ? `${metrics.completionRate}%`
                   : 'Not assessed'}
               </p>
               <p className="vq-metric-sub">
-                {metrics.completedIssues}/{metrics.totalIssues} done ·{' '}
-                {metrics.incompleteIssues} remaining
+                {formatCount(metrics.completedIssues)}/{formatCount(metrics.totalIssues)} done ·{' '}
+                {formatCount(metrics.incompleteIssues)} remaining
               </p>
             </div>
             <div className="vq-metric-box">
               <p className="vq-metric-label">Blocked Issues</p>
-              <p className="vq-metric-value">{metrics.blockedCount}</p>
+              <p className="vq-metric-value">{formatCount(metrics.blockedCount)}</p>
               <p className="vq-metric-sub">Unresolved blocker links</p>
             </div>
             <div className="vq-metric-box">
               <p className="vq-metric-label">Overdue Incomplete</p>
-              <p className="vq-metric-value">{metrics.overdueCount}</p>
+              <p className="vq-metric-value">{formatCount(metrics.overdueCount)}</p>
               <p className="vq-metric-sub">Past due date</p>
             </div>
             <div className="vq-metric-box">
               <p className="vq-metric-label">Unassigned Incomplete</p>
-              <p className="vq-metric-value">{metrics.unassignedCount}</p>
+              <p className="vq-metric-value">{formatCount(metrics.unassignedCount)}</p>
               <p className="vq-metric-sub">Needs owner</p>
             </div>
           </section>
         ) : null}
+
+        <section className="vq-charts-grid" aria-label="Sprint charts">
+          <article className="vq-card vq-chart-card">
+            <div className="vq-chart-heading">
+              <h2 className="vq-section-title">Sprint Completion</h2>
+              <p className="vq-chart-caption">Done versus remaining issues</p>
+            </div>
+            <SprintCompletionChart data={chartData.completion} />
+          </article>
+          <article className="vq-card vq-chart-card">
+            <div className="vq-chart-heading">
+              <h2 className="vq-section-title">Issue Assignment</h2>
+              <p className="vq-chart-caption">Assigned versus unassigned work</p>
+            </div>
+            <IssueAssignmentChart data={chartData.assignment} />
+          </article>
+        </section>
 
         {sortedFindings.length > 0 ? (
           <section className="vq-card" aria-label="Delivery risks">
